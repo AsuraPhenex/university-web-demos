@@ -1,0 +1,34 @@
+name: Export final cinema presentation to PDF
+on:
+  push:
+    paths:
+      - '.github/workflows/cinema-export-pdf.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  export:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LibreOffice
+        run: |
+          if ! command -v soffice >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils >/dev/null
+          fi
+      - name: Convert the final editable PowerPoint to PDF
+        run: |
+          soffice -env:UserInstallation=file:///tmp/lo_cinema_final_pdf --headless --convert-to pdf --outdir cinema/presentation cinema/presentation/Cinema_Assignments_1-5_Final.pptx
+          test -s cinema/presentation/Cinema_Assignments_1-5_Final.pdf
+          pages=$(pdfinfo cinema/presentation/Cinema_Assignments_1-5_Final.pdf | awk '/^Pages:/{print $2}')
+          echo "Rendered PDF contains $pages pages"
+          test "$pages" = "15"
+          pdftotext cinema/presentation/Cinema_Assignments_1-5_Final.pdf - | grep -q 'Кино'
+      - name: Commit the finished PDF
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cinema/presentation/Cinema_Assignments_1-5_Final.pdf
+          git diff --cached --quiet || (git commit -m "Export final cinema assignment slides as PDF" && git push)
