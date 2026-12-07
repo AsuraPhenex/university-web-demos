@@ -1,0 +1,53 @@
+name: Preview final PowerPoint
+on:
+  push:
+    paths:
+      - '.github/workflows/cinema-presentation-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PowerPoint renderer
+        run: |
+          if ! command -v soffice >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libreoffice-impress poppler-utils >/dev/null
+          fi
+      - name: Render all slides
+        run: |
+          mkdir -p /tmp/cinema-slide-preview
+          soffice -env:UserInstallation=file:///tmp/lo_cinema_preview --headless --convert-to pdf --outdir /tmp/cinema-slide-preview cinema/presentation/Cinema_Assignments_1-5_Final.pptx
+          pdfinfo /tmp/cinema-slide-preview/Cinema_Assignments_1-5_Final.pdf | grep 'Pages:'
+          pdftoppm -jpeg -scale-to-x 640 -scale-to-y 360 -r 100 /tmp/cinema-slide-preview/Cinema_Assignments_1-5_Final.pdf /tmp/cinema-slide-preview/slide >/dev/null 2>&1
+      - name: Make preview contact sheet
+        run: |
+          python - <<'PY'
+          from PIL import Image,ImageDraw
+          from pathlib import Path
+          shots=sorted(Path('/tmp/cinema-slide-preview').glob('slide-*.jpg'))
+          assert len(shots)==15, f'Expected 15 slides, found {len(shots)}'
+          tw,th=640,360
+          sheet=Image.new('RGB',(tw*3, (th+24)*5),(234,238,243))
+          d=ImageDraw.Draw(sheet)
+          for n,p in enumerate(shots):
+              im=Image.open(p).convert('RGB')
+              im.thumbnail((tw,th))
+              x=(n%3)*tw+(tw-im.width)//2
+              y=(n//3)*(th+24)
+              sheet.paste(im,(x,y))
+              d.text((x+8,y+th+2),f'Slide {n+1:02d}',fill=(34,56,72))
+          out=Path('cinema/presentation/Final_Preview.jpg')
+          sheet.save(out,quality=67,optimize=True)
+          print(out,out.stat().st_size)
+          PY
+      - name: Publish preview
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cinema/presentation/Final_Preview.jpg
+          git diff --cached --quiet || (git commit -m "Render final cinema presentation preview" && git push)
