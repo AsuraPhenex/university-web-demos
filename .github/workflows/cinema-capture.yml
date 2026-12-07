@@ -1,0 +1,56 @@
+name: Capture actual cinema website
+on:
+  push:
+    paths:
+      - '.github/workflows/cinema-capture.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  screenshots:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Capture real user flows from the deployed website
+        run: |
+          node <<'NODE'
+          const {chromium}=require('playwright');
+          const fs=require('fs');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1});
+            page.setDefaultTimeout(90000);
+            fs.mkdirSync('cinema/screenshots',{recursive:true});
+            await page.goto('https://university-cinema-site.onrender.com',{waitUntil:'domcontentloaded',timeout:90000});
+            await page.locator('#movies .movie').first().waitFor({timeout:90000});
+            await page.locator('#films').scrollIntoViewIfNeeded();
+            await page.waitForTimeout(700);
+            await page.screenshot({path:'cinema/screenshots/live-movies.jpg',type:'jpeg',quality:55});
+            await page.locator('#movies [data-movie]').first().click();
+            await page.locator('#showtimes .time').first().waitFor({timeout:90000});
+            await page.locator('#showtimes .time').first().click();
+            await page.locator('#seatPanel:not(.hidden)').waitFor({timeout:90000});
+            await page.locator('#seatPanel').scrollIntoViewIfNeeded();
+            await page.waitForTimeout(500);
+            await page.screenshot({path:'cinema/screenshots/live-seats.jpg',type:'jpeg',quality:55});
+            await page.locator('.nav[data-view="admin"]').click();
+            await page.locator('#adminLogin').waitFor();
+            await page.screenshot({path:'cinema/screenshots/live-admin-login.jpg',type:'jpeg',quality:55});
+            await browser.close();
+            console.log('Captured actual live cinema Render pages.');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - name: Save screenshots to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cinema/screenshots/
+          git diff --cached --quiet || (git commit -m "Capture real Render cinema UI for assignment presentation" && git push)
