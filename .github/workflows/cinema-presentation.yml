@@ -1,0 +1,28 @@
+name: Build screenshot-based university presentation
+on:
+  push:
+    paths:
+      - '.github/workflows/cinema-presentation.yml'
+      - 'cinema/presentation/build_final.py'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install presentation tools
+        run: python -m pip install --quiet python-pptx Pillow
+      - name: Generate PowerPoint with verified website captures
+        run: python cinema/presentation/build_final.py
+      - name: Publish presentation to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cinema/presentation/Cinema_Assignments_1-5_Final.pptx
+          git diff --cached --quiet || (git commit -m "Build final PowerPoint with live cinema screenshots" && git push)
